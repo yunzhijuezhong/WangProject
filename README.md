@@ -43,7 +43,7 @@ GitHub Actions 会自动加载你设置在 **Secrets** 中的环境变量，你�
 
 ```yaml
 jobs:
-  build:
+  yun69:
     runs-on: ubuntu-latest
     env:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
@@ -65,7 +65,7 @@ jobs:
 
 ## 3. 冲上云霄（vpnpn.com）每日自动签到
 
-与 69云互不影响，独立脚本、独立依赖、独立工作流。
+与 69云合并在同一个工作流 `.github/workflows/69yuncheckin.yaml` 里，作为独立 job `vpnpn` 与 69云 job `yun69` **并行运行**；脚本与依赖仍然各自独立，互不影响。
 
 ### 涉及文件
 
@@ -73,7 +73,9 @@ jobs:
 |---|---|
 | `vpnpn_checkin.py` | 签到脚本：纯 HTTP 接口登录 → 拉验证码 → OCR 识别 → 提交签到。已不需要 Playwright 浏览器 |
 | `requirements-vpnpn.txt` | 该脚本单独使用的依赖（requests / ddddocr / pillow / python-dotenv），不污染 69云的 `requirements.txt` |
-| `.github/workflows/vpnpn-checkin.yml` | 工作流：每天 UTC 0:00（北京 8:00）触发，随机延迟 0~60 分钟（仅定时触发时生效） |
+| `.github/workflows/69yuncheckin.yaml` | 合并后的工作流：`yun69`（69云）+ `vpnpn`（冲上云霄）两个 job；每天 UTC 0:01（北京 8:01）触发，其中冲上云霄 job 带 0~60 分钟随机延迟（仅定时触发时生效） |
+
+> 原来的独立工作流 `.github/workflows/vpnpn-checkin.yml` 已并入 `69yuncheckin.yaml` 并删除。
 
 ### 签到原理（接口从站点前端 JS 逆向核对）
 
@@ -98,7 +100,7 @@ jobs:
 
 ### 运行与查看结果
 
-1. 进入 Actions → 「冲上云霄每日签到」→ Run workflow 手动触发一次。
+1. 进入 Actions → 「每日签到（69云 + 冲上云霄）」→ Run workflow 手动触发一次，`yun69` 与 `vpnpn` 两个 job 会同时开始。
 2. 看运行日志里的「签到结果: ...」与 Summary 表格；Artifact `vpnpn-checkin-result` 里有 `result.json`。
 3. `status` 取值：`ok` 成功 / `already_signed` 今日已签 / `captcha_failed` 验证码识别失败（次日自动重跑即可，连续失败看日志）/ `error` 登录或接口异常。
 
@@ -106,4 +108,4 @@ jobs:
 
 - 站点地址默认 `https://my.vpnpn.com`；如在 workflow 的 `env` 中加 `VPNPN_BASE: https://vpnpn.com` 可切换。
 - 重抽轮数 / 提交次数 / 时间预算在 `vpnpn_checkin.py` 顶部的 `MAX_ROUNDS`、`MAX_SUBMIT`、`TIME_BUDGET`。
-- 运行时间：`.github/workflows/vpnpn-checkin.yml` 的 cron（UTC `0 0` = 北京时间 8:00）加脚本前 0~60 分钟随机延迟（仅 schedule 触发时延迟，手动触发立即执行）。
+- 运行时间：`.github/workflows/69yuncheckin.yaml` 的 cron（UTC `1 0` = 北京时间 8:01）加脚本前 0~60 分钟随机延迟（仅 schedule 触发时延迟，手动触发立即执行）。
