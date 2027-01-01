@@ -60,3 +60,43 @@ jobs:
 ```
 
 ### 2.3 手动运行工作流，后续每天都会自动运行
+
+---
+
+## 3. 冲上云霄（vpnpn.com）每日自动签到
+
+与 69云互不影响，独立脚本、独立依赖、独立工作流。
+
+### 涉及文件
+
+| 文件 | 作用 |
+|---|---|
+| `vpnpn_checkin.py` | 签到脚本：Playwright 无头 Chromium 登录控制台 → 点「每日签到」→ ddddocr 识别图形验证码 → 提交 |
+| `requirements-vpnpn.txt` | 该脚本单独使用的依赖（playwright / ddddocr / python-dotenv / requests），不污染 69云的 `requirements.txt` |
+| `vpnpn-checkin.workflow.yml` | 工作流模板。**需复制到 `.github/workflows/vpnpn-checkin.yml` 才会生效**（本仓库的自动提交权限改不了 workflows 目录，请用网页手动创建） |
+
+### 一次性配置步骤
+
+1. **添加 Secrets**：Settings → Secrets and variables → Actions → New repository secret，新增两个：
+   - `VPNPN_USERNAME`：冲上云霄登录用户名
+   - `VPNPN_PASSWORD`：冲上云霄登录密码
+
+   `BOT_TOKEN`、`CHAT_ID` 复用 69云那套即可，用于接收 Telegram 签到通知；不设也能跑。
+2. **创建工作流文件**：仓库网页 → Add file → Create new file → 文件名填 `.github/workflows/vpnpn-checkin.yml` → 把根目录 `vpnpn-checkin.workflow.yml` 的内容整段粘贴进去 → Commit。
+3. **手动跑一次**：Actions → 「冲上云霄每日签到」→ Run workflow。
+4. 查看运行日志中的「签到结果: ...」和 Summary 表格；Artifact `vpnpn-checkin-result` 里有 `result.json` 和失败时的 `debug-screenshot-*.png`。
+
+### 结果状态
+
+| status | 含义 | 处理 |
+|---|---|---|
+| `ok` | 签到成功 | 无 |
+| `already_signed` | 今日已签到 | 无 |
+| `captcha_failed` | 验证码识别失败或验证码错误 | 重跑；连续失败看 `debug-screenshot-error-captcha-*.png` |
+| `error` | 登录失败或页面元素对不上 | 看 `debug-screenshot-*.png`，可能站点改版需要更新选择器 |
+
+### 可调项
+
+- 站点地址默认 `https://my.vpnpn.com`（`vpnpn.com` 与 `my.vpnpn.com` 目前返回同一面板）；如在 workflow 的 `env` 中加 `VPNPN_BASE: https://vpnpn.com` 可切换。
+- 验证码重试次数：`vpnpn_checkin.py` 中的 `MAX_CAPTCHA_RETRIES`（默认 3）。
+- 运行时间：`.github/workflows/vpnpn-checkin.yml` 的 cron（UTC `0 0` = 北京时间 8:00）加脚本前 0~60 分钟随机延迟。
