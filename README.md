@@ -65,7 +65,7 @@ jobs:
 
 ## 3. 冲上云霄（vpnpn.com）每日自动签到
 
-与 69云合并在同一个工作流 `.github/workflows/69yuncheckin.yaml` 里，作为独立 job `vpnpn` 与 69云 job `yun69` **并行运行**；脚本与依赖仍然各自独立，互不影响。
+与 69云、灵犀合并在同一个工作流 `.github/workflows/69yuncheckin.yaml` 里，作为独立 job `vpnpn` 与 69云 job `yun69`、灵犀 job `lingxi` **并行运行**；脚本与依赖仍然各自独立，互不影响。
 
 ### 涉及文件
 
@@ -73,7 +73,7 @@ jobs:
 |---|---|
 | `vpnpn_checkin.py` | 签到脚本：纯 HTTP 接口登录 → 拉验证码 → OCR 识别 → 提交签到。已不需要 Playwright 浏览器 |
 | `requirements-vpnpn.txt` | 该脚本单独使用的依赖（requests / ddddocr / pillow / python-dotenv），不污染 69云的 `requirements.txt` |
-| `.github/workflows/69yuncheckin.yaml` | 合并后的工作流：`yun69`（69云）+ `vpnpn`（冲上云霄）两个 job；每天 UTC 0:01（北京 8:01）触发，其中冲上云霄 job 带 0~60 分钟随机延迟（仅定时触发时生效） |
+| `.github/workflows/69yuncheckin.yaml` | 合并后的工作流：`yun69`（69云）+ `vpnpn`（冲上云霄）+ `lingxi`（灵犀智点）三个 job；每天 UTC 0:01（北京 8:01）触发，其中冲上云霄 job 带 0~60 分钟随机延迟、灵犀 job 带 0~15 分钟随机延迟（仅定时触发时生效） |
 
 > 原来的独立工作流 `.github/workflows/vpnpn-checkin.yml` 已并入 `69yuncheckin.yaml` 并删除。
 
@@ -100,7 +100,7 @@ jobs:
 
 ### 运行与查看结果
 
-1. 进入 Actions → 「每日签到（69云 + 冲上云霄）」→ Run workflow 手动触发一次，`yun69` 与 `vpnpn` 两个 job 会同时开始。
+1. 进入 Actions → 「每日签到（69云 + 冲上云霄 + 灵犀智点）」→ Run workflow 手动触发一次，`yun69`、`vpnpn`、`lingxi` 三个 job 会同时开始。
 2. 看运行日志里的「签到结果: ...」与 Summary 表格；Artifact `vpnpn-checkin-result` 里有 `result.json`。
 3. `status` 取值：`ok` 成功 / `already_signed` 今日已签 / `captcha_failed` 验证码识别失败（次日自动重跑即可，连续失败看日志）/ `error` 登录或接口异常。
 
@@ -109,3 +109,60 @@ jobs:
 - 站点地址默认 `https://my.vpnpn.com`；如在 workflow 的 `env` 中加 `VPNPN_BASE: https://vpnpn.com` 可切换。
 - 重抽轮数 / 提交次数 / 时间预算在 `vpnpn_checkin.py` 顶部的 `MAX_ROUNDS`、`MAX_SUBMIT`、`TIME_BUDGET`。
 - 运行时间：`.github/workflows/69yuncheckin.yaml` 的 cron（UTC `1 0` = 北京时间 8:01）加脚本前 0~60 分钟随机延迟（仅 schedule 触发时延迟，手动触发立即执行）。
+
+---
+
+## 4. WPS 灵犀（灵犀智点）每日自动签到
+
+脚本：`lingxi_checkin.py`；依赖：`requirements-lingxi.txt`（requests / python-dotenv）；工作流：`.github/workflows/69yuncheckin.yaml` 里的 job `lingxi`。
+
+> ⚠️ **风险提示**：这个脚本是复用你灵犀网页版的登录 Cookie 去调私有接口（和社区 DSH 插件 `mzhz666/dsh-plugin-lingxi` 同一条路线），
+> WPS 有风控封号的可能（插件作者本人账号曾被封过）。Cookie 等同于账号密码，只放在 GitHub Secrets 里，不要外传。
+
+### 签到原理
+
+灵犀 2.0 起签到改为「成长计划 · 每日登录奖励」：
+
+1. `GET https://lingxi.wps.cn/api/public/v1/growth_plan` → 找 `login_reward[]` 里 `task_key == "daily_check_in"` 的条目（`status`：`claimable` / `claimed` / `limit_reached`）；
+2. 可领时 `POST /api/public/v1/growth_plan/tasks/daily_check_in/claim`；
+3. 再用 `GET /api/public/v1/credits/balance` 读一下余额写进日志和通知。
+
+账号如果还在旧版任务中心，脚本会自动兜底走 `/api/public/v1/tasks?date=...` 和 `/api/public/v1/tasks/daily_check_in/claim?date=...`。
+
+体验版每天 100 智点、每月上限 1500，订阅用户每天 200 无月度上限，领取后 31 天有效（以官方为准）。
+
+### 需要新增的 Secrets
+
+**方式 A（推荐）**：在 DSH 插件「账号」页点「导出账号」，得到一段 JSON（`[{"uid":"...","kso_sid":"...","wps_sid":"...", ...}]`），整段填进：
+
+| Secret | 说明 |
+|---|---|
+| `LINGXI_ACCOUNT` | 插件导出的账号 JSON（单个对象或数组，支持多账号） |
+
+**方式 B**：分别填三个：
+
+| Secret | 说明 |
+|---|---|
+| `LINGXI_UID` | 灵犀账号的 uid |
+| `LINGXI_KSO_SID` | Cookie `kso_sid` 的值 |
+| `LINGXI_WPS_SID` | Cookie `wps_sid` 的值 |
+
+`BOT_TOKEN` / `CHAT_ID` 复用已有即可；`LINGXI_ACCOUNT` 和方式 B 同时存在时以 `LINGXI_ACCOUNT` 为准。
+
+Cookie 是从浏览器（已登录灵犀网页版）或本机灵犀客户端导出的；过期后日志会显示 `auth_expired`，重新登录再更新 Secrets 即可。
+
+### 结果状态
+
+| status | 含义 |
+|---|---|
+| `ok` | 签到成功（日志里有 +智点 数、余额、有效期） |
+| `already_signed` | 今日已签到 |
+| `limit_reached` | 本月体验版签到额度已领满（1500 智点） |
+| `auth_expired` | Cookie 失效 / 无权限，需要重新登录更新 Secrets |
+| `error` | 其他错误（看日志） |
+
+### 运行
+
+- 每天 UTC 0:01（北京 8:01）随主工作流一起跑；`lingxi` job 在定时触发时会先随机延迟 0~15 分钟。
+- 手动：Actions → 「每日签到（69云 + 冲上云霄 + 灵犀智点）」→ Run workflow。
+- 想换时间：改 `.github/workflows/69yuncheckin.yaml` 的 cron（注意 GitHub 用 UTC）。
