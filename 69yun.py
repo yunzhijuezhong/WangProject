@@ -135,7 +135,7 @@ def send_message(msg="", BotToken="", ChatID=""):
     formatted_time = beijing_time.strftime("%Y-%m-%d %H:%M:%S")
 
     # 如果 Telegram Bot Token 和 Chat ID 都配置了，则发送消息
-    if BotToken != '' and ChatID != '':
+    if BotToken and ChatID:
         # 构建消息内容
         message_text = f"执行时间: {formatted_time}\n{msg}"
 
