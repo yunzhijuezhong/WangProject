@@ -129,11 +129,24 @@ jobs:
 
 账号如果还在旧版任务中心，脚本会自动兜底走 `/api/public/v1/tasks?date=...` 和 `/api/public/v1/tasks/daily_check_in/claim?date=...`。
 
+### 容错设计（借鉴 3 个 dsh-connect-lingxi 项目）
+
+- **只依赖 wps_sid**：优先带 `kso_sid + wps_sid + uid` 完整 Cookie；如果 401（比如 kso_sid 过期）自动降级成只带 `wps_sid` 重试。
+- **双域名兜底**：`lingxi.wps.cn` 网络失败 / 5xx / 429 时自动换 `lingxi.kdocs.cn`，并在本次运行内记住可用域名。
+- **瞬时错误重试**：网络异常 / 5xx / 429 最多重试 2 轮（退避 1.5s、3s）。
+- **幂等**：先读状态，只有 `claimable` 才发领取 POST；POST 失败会回查一次状态，若其实已到账就按成功或已签处理。
+- **旧接口日期**：旧版任务中心的 `?date=` 优先用上游返回的当天日期，而不是本地日期。
+
 体验版每天 100 智点、每月上限 1500，订阅用户每天 200 无月度上限，领取后 31 天有效（以官方为准）。
 
 ### 需要新增的 Secrets
 
 **方式 A（推荐）**：在 DSH 插件「账号」页点「导出账号」，得到一段 JSON（`[{"uid":"...","kso_sid":"...","wps_sid":"...", ...}]`），整段填进：
+
+> 实际只需要每项带 **`wps_sid`** 就行（`kso_sid` / `uid` / `nickname` 可选；实测只带 `wps_sid` 即可调通 `growth_plan`）。手写更短的版本也可以：
+> ```json
+> [{"wps_sid":"第一个号的wps_sid","nickname":"主号"},{"wps_sid":"第二个号的wps_sid","nickname":"任诺恬"}]
+> ```
 
 | Secret | 说明 |
 |---|---|
@@ -143,9 +156,9 @@ jobs:
 
 | Secret | 说明 |
 |---|---|
-| `LINGXI_UID` | 灵犀账号的 uid |
-| `LINGXI_KSO_SID` | Cookie `kso_sid` 的值 |
-| `LINGXI_WPS_SID` | Cookie `wps_sid` 的值 |
+| `LINGXI_WPS_SID` | Cookie `wps_sid` 的值（必需） |
+| `LINGXI_UID` | 灵犀账号的 uid（可选） |
+| `LINGXI_KSO_SID` | Cookie `kso_sid` 的值（可选） |
 
 `BOT_TOKEN` / `CHAT_ID` 复用已有即可；`LINGXI_ACCOUNT` 和方式 B 同时存在时以 `LINGXI_ACCOUNT` 为准。
 
