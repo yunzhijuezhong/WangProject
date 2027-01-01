@@ -71,32 +71,39 @@ jobs:
 
 | 文件 | 作用 |
 |---|---|
-| `vpnpn_checkin.py` | 签到脚本：Playwright 无头 Chromium 登录控制台 → 点「每日签到」→ ddddocr 识别图形验证码 → 提交 |
-| `requirements-vpnpn.txt` | 该脚本单独使用的依赖（playwright / ddddocr / python-dotenv / requests），不污染 69云的 `requirements.txt` |
-| `vpnpn-checkin.workflow.yml` | 工作流模板。**需复制到 `.github/workflows/vpnpn-checkin.yml` 才会生效**（本仓库的自动提交权限改不了 workflows 目录，请用网页手动创建） |
+| `vpnpn_checkin.py` | 签到脚本：纯 HTTP 接口登录 → 拉验证码 → OCR 识别 → 提交签到。已不需要 Playwright 浏览器 |
+| `requirements-vpnpn.txt` | 该脚本单独使用的依赖（requests / ddddocr / pillow / python-dotenv），不污染 69云的 `requirements.txt` |
+| `.github/workflows/vpnpn-checkin.yml` | 工作流：每天 UTC 0:00（北京 8:00）触发，随机延迟 0~60 分钟（仅定时触发时生效） |
 
-### 一次性配置步骤
+### 签到原理（接口从站点前端 JS 逆向核对）
 
-1. **添加 Secrets**：Settings → Secrets and variables → Actions → New repository secret，新增两个：
-   - `VPNPN_USERNAME`：冲上云霄登录用户名
-   - `VPNPN_PASSWORD`：冲上云霄登录密码
+1. `POST /api/user/login` 登录拿 token；
+2. `GET /captcha` 拉验证码（透明背景 PNG，脚本会先压白再交给 ddddocr 识别）；
+3. `GET /api/user/sign?v=<验证码>` 提交签到，返回获得的流量字节数。
 
-   `BOT_TOKEN`、`CHAT_ID` 复用 69云那套即可，用于接收 Telegram 签到通知；不设也能跑。
-2. **创建工作流文件**：仓库网页 → Add file → Create new file → 文件名填 `.github/workflows/vpnpn-checkin.yml` → 把根目录 `vpnpn-checkin.workflow.yml` 的内容整段粘贴进去 → Commit。
-3. **手动跑一次**：Actions → 「冲上云霄每日签到」→ Run workflow。
-4. 查看运行日志中的「签到结果: ...」和 Summary 表格；Artifact `vpnpn-checkin-result` 里有 `result.json` 和失败时的 `debug-screenshot-*.png`。
+验证码用 ddddocr 的默认模型 + beta 模型各识别一次，两个结果一致才提交，
+不一致就换一张重抽（最多 30 轮 / 提交 6 次 / 150 秒内），抽不到一致结果时
+用默认模型的结果兜底提交。实测识别可用，失败时会自动重试。
 
-### 结果状态
+### 需要新增的 Secrets
 
-| status | 含义 | 处理 |
-|---|---|---|
-| `ok` | 签到成功 | 无 |
-| `already_signed` | 今日已签到 | 无 |
-| `captcha_failed` | 验证码识别失败或验证码错误 | 重跑；连续失败看 `debug-screenshot-error-captcha-*.png` |
-| `error` | 登录失败或页面元素对不上 | 看 `debug-screenshot-*.png`，可能站点改版需要更新选择器 |
+在 Settings → Secrets and variables → Actions 中新增：
+
+| Secret | 说明 |
+|---|---|
+| `VPNPN_USERNAME` | 冲上云霄登录用户名 |
+| `VPNPN_PASSWORD` | 冲上云霄登录密码 |
+
+可选复用已有的 `BOT_TOKEN`、`CHAT_ID` 接收 Telegram 签到结果通知；没有则只写 Actions Summary 和 Artifact。
+
+### 运行与查看结果
+
+1. 进入 Actions → 「冲上云霄每日签到」→ Run workflow 手动触发一次。
+2. 看运行日志里的「签到结果: ...」与 Summary 表格；Artifact `vpnpn-checkin-result` 里有 `result.json`。
+3. `status` 取值：`ok` 成功 / `already_signed` 今日已签 / `captcha_failed` 验证码识别失败（次日自动重跑即可，连续失败看日志）/ `error` 登录或接口异常。
 
 ### 可调项
 
-- 站点地址默认 `https://my.vpnpn.com`（`vpnpn.com` 与 `my.vpnpn.com` 目前返回同一面板）；如在 workflow 的 `env` 中加 `VPNPN_BASE: https://vpnpn.com` 可切换。
-- 验证码重试次数：`vpnpn_checkin.py` 中的 `MAX_CAPTCHA_RETRIES`（默认 3）。
-- 运行时间：`.github/workflows/vpnpn-checkin.yml` 的 cron（UTC `0 0` = 北京时间 8:00）加脚本前 0~60 分钟随机延迟。
+- 站点地址默认 `https://my.vpnpn.com`；如在 workflow 的 `env` 中加 `VPNPN_BASE: https://vpnpn.com` 可切换。
+- 重抽轮数 / 提交次数 / 时间预算在 `vpnpn_checkin.py` 顶部的 `MAX_ROUNDS`、`MAX_SUBMIT`、`TIME_BUDGET`。
+- 运行时间：`.github/workflows/vpnpn-checkin.yml` 的 cron（UTC `0 0` = 北京时间 8:00）加脚本前 0~60 分钟随机延迟（仅 schedule 触发时延迟，手动触发立即执行）。
