@@ -36,6 +36,7 @@ jobs:
         run: python -m playwright install --with-deps chromium
 
       - name: 随机延迟（0~3600 秒）
+        if: github.event_name == 'schedule'
         run: |
           DELAY=$(( RANDOM % 3600 ))
           echo "随机延迟 ${DELAY} 秒..."
